@@ -396,413 +396,297 @@ felony_charge_data %>%
   ) %>%
   print(n = 50)
 
-# Find saved expenditure datasets
-list.files(
-  "data",
-  pattern = "panel|spending|finance",
-  recursive = TRUE,
-  full.names = TRUE,
-  ignore.case = TRUE
-)
+# social service spedninga and poverty correlation and regression section 
 
-# Inspect the four city spending files
-
-
-spending_files <- list.files(
-  "data/social_services",
-  pattern = "^city_spending_\\d{4}\\.csv$",
-  full.names = TRUE
-)
-
-for (file in spending_files) {
-  
-  cat("\n====================================\n")
-  cat("FILE:", basename(file), "\n")
-  cat("====================================\n")
-  
-  spending_data <- read_csv(
-    file,
-    show_col_types = FALSE
+# average spending dataset 
+city_spending_average <- spending_100 %>%
+  group_by(GEOID, city, state_fips) %>%
+  summarise(
+    avg_housing = mean(housing_2018, na.rm = TRUE),
+    avg_health = mean(health_2018, na.rm = TRUE),
+    avg_welfare = mean(welfare_2018, na.rm = TRUE),
+    avg_total = mean(
+      housing_2018 + health_2018 + welfare_2018,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
   )
+
+# Compare the poverty rate in the eligibility file with the rate calculated from the ACS poverty counts
+
+acs_matched_check <- acs_matched %>%
+  mutate(
+    poverty_rate_calculated =
+      (below_povertyE / poverty_universeE) * 100
+  )
+
+poverty_comparison <- eligible_cities_acs %>%
+  select(GEOID, NAME10, poverty_years, population_2008, poverty_rate) %>%
+  left_join(
+    acs_matched_check %>%
+      select(GEOID, poverty_rate_calculated, populationE),
+    by = "GEOID"
+  ) %>%
+  mutate(
+    rate_difference = poverty_rate - poverty_rate_calculated
+  )
+
+poverty_comparison %>%
+  select(
+    GEOID, NAME10, poverty_years,
+    poverty_rate, poverty_rate_calculated, rate_difference
+  ) %>%
+  slice_head(n = 10)
+
+# Attach city-level poverty and population estimates
+city_analysis <- city_spending_average %>%
+  left_join(
+    eligible_cities_acs %>%
+      select(GEOID, poverty_rate, population_2008, poverty_years),
+    by = "GEOID"
+  ) %>%
+  mutate(
+    housing_per_capita = avg_housing / population_2008,
+    health_per_capita = avg_health / population_2008,
+    welfare_per_capita = avg_welfare / population_2008,
+    total_per_capita = avg_total / population_2008
+  )
+
+# Create the two samples
+analysis_46 <- city_analysis %>%
+  filter(GEOID %in% strict_46$GEOID)
+
+analysis_100 <- city_analysis %>%
+  filter(GEOID %in% sample_100$GEOID)
+
+# Check the number of cities and observations in the strict sample
+analysis_46 %>%
+  summarise(
+    number_of_cities = n_distinct(GEOID),
+    number_of_observations = n()
+  )
+
+# Check the number of cities and observations in the expanded sample
+analysis_100 %>%
+  summarise(
+    number_of_cities = n_distinct(GEOID),
+    number_of_observations = n()
+  )
+
+# Define a function to calculate descriptive statistics for each variable
+get_descriptive_stats <- function(data, sample_name) {
   
-  base::print(dim(spending_data))
-  base::print(names(spending_data))
-  base::print(head(spending_data, 5))
+  # Select the poverty and per-capita spending variables
+  data %>%
+    summarise(
+      # Calculate the average city poverty rate
+      Mean_Poverty = mean(poverty_rate, na.rm = TRUE),
+      
+      # Calculate the standard deviation of poverty rates
+      SD_Poverty = sd(poverty_rate, na.rm = TRUE),
+      
+      # Calculate the minimum poverty rate
+      Min_Poverty = min(poverty_rate, na.rm = TRUE),
+      
+      # Calculate the maximum poverty rate
+      Max_Poverty = max(poverty_rate, na.rm = TRUE),
+      
+      # Calculate the average housing spending per resident
+      Mean_Housing = mean(housing_per_capita, na.rm = TRUE),
+      
+      # Calculate the standard deviation of housing spending
+      SD_Housing = sd(housing_per_capita, na.rm = TRUE),
+      
+      # Calculate the average health spending per resident
+      Mean_Health = mean(health_per_capita, na.rm = TRUE),
+      
+      # Calculate the standard deviation of health spending
+      SD_Health = sd(health_per_capita, na.rm = TRUE),
+      
+      # Calculate the average welfare spending per resident
+      Mean_Welfare = mean(welfare_per_capita, na.rm = TRUE),
+      
+      # Calculate the standard deviation of welfare spending
+      SD_Welfare = sd(welfare_per_capita, na.rm = TRUE),
+      
+      # Calculate the average total social-service spending per resident
+      Mean_Total = mean(total_per_capita, na.rm = TRUE),
+      
+      # Calculate the standard deviation of total spending
+      SD_Total = sd(total_per_capita, na.rm = TRUE)
+    ) %>%
+    
+    # Add a column identifying which sample the statistics represent
+    mutate(Sample = sample_name, .before = 1)
 }
 
-# See what files are inside the Census finance ZIP
-
-finance_files <- unzip(
-  "data/social_services/census_finances.zip",
-  list = TRUE
+# Calculate descriptive statistics for the 46-city strict sample
+descriptive_46 <- get_descriptive_stats(
+  analysis_46,
+  "46-City Strict Sample"
 )
 
-base::print(head(finance_files, 30))
-
-# -----------------------------------------
-# STEP 1: Read and standardize spending data
-# -----------------------------------------
-
-spending_2015 <- read_csv(
-  "data/social_services/city_spending_2015.csv",
-  show_col_types = FALSE
-) %>%
-  mutate(Year = 2015)
-
-spending_2016 <- read_csv(
-  "data/social_services/city_spending_2016.csv",
-  show_col_types = FALSE
-) %>%
-  mutate(
-    City = str_remove(City, " CITY$"),
-    Year = 2016
-  )
-
-spending_2017 <- read_csv(
-  "data/social_services/city_spending_2017.csv",
-  show_col_types = FALSE
-) %>%
-  mutate(Year = 2017)
-
-spending_2018 <- read_csv(
-  "data/social_services/city_spending_2018.csv",
-  show_col_types = FALSE
-) %>%
-  mutate(Year = 2018)
-
-# -----------------------------------------
-# STEP 2: Combine the spending files
-# -----------------------------------------
-
-spending_all <- bind_rows(
-  spending_2015,
-  spending_2016,
-  spending_2017,
-  spending_2018
-) %>%
-  mutate(
-    City = str_to_upper(str_trim(City))
-  )
-
-# -----------------------------------------
-# STEP 3: Add state information
-# -----------------------------------------
-
-city_states <- tibble(
-  City = c(
-    "LITTLE ROCK",
-    "OAKLAND",
-    "BALTIMORE",
-    "DETROIT",
-    "ST LOUIS",
-    "MEMPHIS"
-  ),
-  State = c(
-    "Arkansas",
-    "California",
-    "Maryland",
-    "Michigan",
-    "Missouri",
-    "Tennessee"
-  )
+# Calculate descriptive statistics for the 100-city expanded sample
+descriptive_100 <- get_descriptive_stats(
+  analysis_100,
+  "100-City Expanded Sample"
 )
 
-spending_all <- spending_all %>%
-  left_join(city_states, by = "City")
+# Combine both sets of descriptive statistics into one table
+descriptive_comparison <- bind_rows(
+  descriptive_46,
+  descriptive_100
+)
 
-# -----------------------------------------
-# STEP 4: Prepare poverty data
-# -----------------------------------------
+# Display the descriptive statistics for both samples
+print(descriptive_comparison)
 
-poverty_all <- map_dfr(2008:2018, function(year) {
+# correlation analysis 
+# Identify the four social-service spending variables we want to compare
+spending_variables <- c(
+  "housing_per_capita",
+  "health_per_capita",
+  "welfare_per_capita",
+  "total_per_capita"
+)
+
+# Create a function to calculate the correlation between poverty and spending
+get_poverty_correlations <- function(data, spending_variable) {
   
-  file <- paste0(
-    "data/poverty/state_poverty_",
-    year,
-    ".csv"
+  # Keep only cities with complete poverty and spending information
+  complete_data <- data %>%
+    select(poverty_rate, all_of(spending_variable)) %>%
+    drop_na()
+  
+  # Calculate the Pearson correlation test
+  correlation_test <- cor.test(
+    complete_data$poverty_rate,
+    complete_data[[spending_variable]],
+    method = "pearson"
   )
   
-  read_csv(file, show_col_types = FALSE)
-  
-}) %>%
-  filter(Location != "United States") %>%
-  mutate(
-    Poverty_Rate = parse_number(`Estimate (%)`)
-  ) %>%
-  select(
-    State = Location,
-    Year,
-    Poverty_Rate
+  # Return the correlation, p-value, and number of cities analyzed
+  tibble(
+    Spending_Category = spending_variable,
+    Correlation = unname(correlation_test$estimate),
+    P_Value = correlation_test$p.value,
+    Number_of_Cities = nrow(complete_data)
   )
+}
 
-# -----------------------------------------
-# STEP 5: Match poverty to city spending
-# -----------------------------------------
-
-social_poverty_data <- spending_all %>%
-  left_join(
-    poverty_all,
-    by = c("State", "Year")
-  )
-
-# -----------------------------------------
-# STEP 6: Inspect the merged dataset
-# -----------------------------------------
-
-base::print(dim(social_poverty_data))
-base::print(names(social_poverty_data))
-base::print(social_poverty_data)
-
-# Check missing values
-social_poverty_data %>%
-  summarise(
-    Total_Observations = n(),
-    Missing_Poverty = sum(is.na(Poverty_Rate)),
-    Missing_Housing = sum(is.na(City_Housing_Per_Capita)),
-    Missing_Welfare = sum(is.na(County_Welfare_Per_Capita))
-  ) %>%
-  base::print()
-
-# Check observations by city and year
-social_poverty_data %>%
-  count(City, Year) %>%
-  base::print(n = 30)
-
-# Descriptive statistics
-social_poverty_data %>%
-  summarise(
-    Mean_Poverty = mean(Poverty_Rate, na.rm = TRUE),
-    SD_Poverty = sd(Poverty_Rate, na.rm = TRUE),
-    
-    Mean_City_Housing = mean(
-      City_Housing_Per_Capita,
-      na.rm = TRUE
-    ),
-    
-    Mean_Housing_Authority = mean(
-      Housing_Authority_Per_Capita,
-      na.rm = TRUE
-    ),
-    
-    Mean_County_Welfare = mean(
-      County_Welfare_Per_Capita,
-      na.rm = TRUE
+# Apply the correlation function to all four spending categories
+poverty_correlations <- bind_rows(
+  lapply(
+    spending_variables,
+    function(variable) get_poverty_correlations(
+      analysis_100,
+      variable
     )
-  ) %>%
-  base::print()
-
-# Correlation: poverty and city housing
-cor.test(
-  social_poverty_data$Poverty_Rate,
-  social_poverty_data$City_Housing_Per_Capita,
-  method = "pearson"
-)
-
-# Correlation: poverty and housing authority spending
-cor.test(
-  social_poverty_data$Poverty_Rate,
-  social_poverty_data$Housing_Authority_Per_Capita,
-  method = "pearson"
-)
-
-# Correlation: poverty and county welfare spending
-cor.test(
-  social_poverty_data$Poverty_Rate,
-  social_poverty_data$County_Welfare_Per_Capita,
-  method = "pearson"
-)
-
-# ==========================================
-# SOCIAL SERVICES AND POVERTY REGRESSION
-# ==========================================
-
-# MODEL 1: City housing spending
-
-model_housing <- lm(
-  Poverty_Rate ~ City_Housing_Per_Capita,
-  data = social_poverty_data
-)
-
-cat("\nMODEL 1: CITY HOUSING SPENDING\n")
-summary(model_housing)
-
-
-# MODEL 2: Housing authority spending
-
-model_authority <- lm(
-  Poverty_Rate ~ Housing_Authority_Per_Capita,
-  data = social_poverty_data
-)
-
-cat("\nMODEL 2: HOUSING AUTHORITY SPENDING\n")
-summary(model_authority)
-
-
-# MODEL 3: County welfare spending
-
-model_welfare <- lm(
-  Poverty_Rate ~ County_Welfare_Per_Capita,
-  data = social_poverty_data
-)
-
-cat("\nMODEL 3: COUNTY WELFARE SPENDING\n")
-summary(model_welfare)
-
-
-# ==========================================
-# COMBINED MODEL
-# ==========================================
-
-model_combined <- lm(
-  Poverty_Rate ~
-    City_Housing_Per_Capita +
-    Housing_Authority_Per_Capita +
-    County_Welfare_Per_Capita,
-  data = social_poverty_data
-)
-
-cat("\nCOMBINED SOCIAL SERVICES MODEL\n")
-summary(model_combined)
-
-
-# ==========================================
-# CHECK OBSERVATION COUNTS
-# ==========================================
-
-data.frame(
-  Model = c(
-    "City Housing",
-    "Housing Authority",
-    "County Welfare",
-    "Combined"
-  ),
-  Observations = c(
-    nobs(model_housing),
-    nobs(model_authority),
-    nobs(model_welfare),
-    nobs(model_combined)
-  ),
-  R_Squared = c(
-    summary(model_housing)$r.squared,
-    summary(model_authority)$r.squared,
-    summary(model_welfare)$r.squared,
-    summary(model_combined)$r.squared
   )
-) %>%
-  base::print()
+)
 
-# Identify observations used in the combined model
-
-combined_complete_cases <- social_poverty_data %>%
-  filter(
-    complete.cases(
-      Poverty_Rate,
-      City_Housing_Per_Capita,
-      Housing_Authority_Per_Capita,
-      County_Welfare_Per_Capita
-    )
-  ) %>%
-  select(
-    City,
-    State,
-    Year,
-    Poverty_Rate,
-    City_Housing_Per_Capita,
-    Housing_Authority_Per_Capita,
-    County_Welfare_Per_Capita
+# Make the results easier to read
+poverty_correlations <- poverty_correlations %>%
+  mutate(
+    # Round correlation coefficients to three decimal places
+    Correlation = round(Correlation, 3),
+    
+    # Round p-values to four decimal places
+    P_Value = round(P_Value, 4)
   )
 
-base::print(combined_complete_cases)
+# Display the completed correlation results
+print(poverty_correlations, width = Inf)
 
-# Check missing observations by expenditure category
-social_poverty_data %>%
-  group_by(Year) %>%
-  summarise(
-    Total = n(),
-    Missing_City_Housing =
-      sum(is.na(City_Housing_Per_Capita)),
-    Missing_Authority =
-      sum(is.na(Housing_Authority_Per_Capita)),
-    Missing_Welfare =
-      sum(is.na(County_Welfare_Per_Capita)),
-    .groups = "drop"
-  ) %>%
-  base::print()
+# regression analysis 
 
-# Check whether spending variables are correlated
-social_poverty_data %>%
-  select(
-    City_Housing_Per_Capita,
-    Housing_Authority_Per_Capita,
-    County_Welfare_Per_Capita
-  ) %>%
-  cor(use = "pairwise.complete.obs") %>%
-  base::print()
-
-# City and year adjusted housing model
-
-model_housing_adjusted <- lm(
-  Poverty_Rate ~
-    City_Housing_Per_Capita +
-    factor(City) +
-    factor(Year),
-  data = social_poverty_data
+# Identify the four spending outcomes for the regression analysis
+spending_variables <- c(
+  "housing_per_capita",
+  "health_per_capita",
+  "welfare_per_capita",
+  "total_per_capita"
 )
 
-summary(model_housing_adjusted)
-
-
-# City and year adjusted housing authority model
-
-model_authority_adjusted <- lm(
-  Poverty_Rate ~
-    Housing_Authority_Per_Capita +
-    factor(City) +
-    factor(Year),
-  data = social_poverty_data
-)
-
-summary(model_authority_adjusted)
-
-
-# City and year adjusted welfare model
-
-model_welfare_adjusted <- lm(
-  Poverty_Rate ~
-    County_Welfare_Per_Capita +
-    factor(City) +
-    factor(Year),
-  data = social_poverty_data
-)
-
-summary(model_welfare_adjusted)
-
-
-# Compare model sample sizes and R-squared
-
-data.frame(
-  Model = c(
-    "Housing adjusted",
-    "Authority adjusted",
-    "Welfare adjusted"
-  ),
-  Observations = c(
-    nobs(model_housing_adjusted),
-    nobs(model_authority_adjusted),
-    nobs(model_welfare_adjusted)
-  ),
-  R_Squared = c(
-    summary(model_housing_adjusted)$r.squared,
-    summary(model_authority_adjusted)$r.squared,
-    summary(model_welfare_adjusted)$r.squared
-  ),
-  Adjusted_R_Squared = c(
-    summary(model_housing_adjusted)$adj.r.squared,
-    summary(model_authority_adjusted)$adj.r.squared,
-    summary(model_welfare_adjusted)$adj.r.squared
+# Create a function to run a separate regression for each spending category
+run_poverty_regression <- function(data, spending_variable) {
+  
+  # Keep only observations with complete poverty and spending information
+  complete_data <- data %>%
+    select(poverty_rate, all_of(spending_variable)) %>%
+    drop_na()
+  
+  # Build a regression formula with spending as the outcome and poverty as the predictor
+  regression_formula <- reformulate(
+    "poverty_rate",
+    response = spending_variable
   )
-) %>%
-  base::print()
+  
+  # Run the linear regression model
+  regression_model <- lm(
+    regression_formula,
+    data = complete_data
+  )
+  
+  # Extract the regression results
+  model_summary <- summary(regression_model)
+  
+  # Extract the coefficient information for poverty
+  poverty_coefficient <- model_summary$coefficients[
+    "poverty_rate", 
+    "Estimate"
+  ]
+  
+  # Extract the p-value for the poverty coefficient
+  poverty_p_value <- model_summary$coefficients[
+    "poverty_rate",
+    "Pr(>|t|)"
+  ]
+  
+  # Return the important results in a table
+  tibble(
+    Spending_Category = spending_variable,
+    
+    # Estimate the spending change for a one-percentage-point increase in poverty
+    Poverty_Coefficient = poverty_coefficient,
+    
+    # Report the statistical significance of the poverty coefficient
+    P_Value = poverty_p_value,
+    
+    # Report the proportion of spending variation explained by poverty
+    R_Squared = model_summary$r.squared,
+    
+    # Report the adjusted R-squared
+    Adjusted_R_Squared = model_summary$adj.r.squared,
+    
+    # Report the number of cities included in the model
+    Number_of_Cities = nrow(complete_data)
+  )
+}
+
+# Run the four regression models using the 100-city sample
+poverty_regressions <- bind_rows(
+  lapply(
+    spending_variables,
+    function(variable) {
+      run_poverty_regression(analysis_100, variable)
+    }
+  )
+)
+
+# Round the results to make the table easier to read
+poverty_regressions <- poverty_regressions %>%
+  mutate(
+    Poverty_Coefficient = round(Poverty_Coefficient, 3),
+    P_Value = round(P_Value, 4),
+    R_Squared = round(R_Squared, 3),
+    Adjusted_R_Squared = round(Adjusted_R_Squared, 3)
+  )
+
+# Display the regression results
+print(poverty_regressions, width = Inf)
+
+
 
 # -----------------------------------------
 # STEP 1: Prepare national poverty data
@@ -906,7 +790,4 @@ regression_results <- poverty_recidivism_data %>%
   })
 
 print(regression_results)
-
-
-
 

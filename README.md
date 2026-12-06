@@ -12,9 +12,9 @@ The dashbard folder contains the finished dashboard code along with the links to
 
 [links](links) - Links to my dashboards
 
-[recidivism dashboard](recidivism dashboard) - Recidivism dashboard
+[recidivism dashboard](dashboard/recidivism_dashboard) - Recidivism dashboard
 
-[social service dashboard](social service dashboard) - Social Services dashboard
+[social service dashboard](dashboard/social_service_dashboard) - Social Services dashboard
 
 https://necessaryapps.shinyapps.io/poverty-and-recidivism/
 

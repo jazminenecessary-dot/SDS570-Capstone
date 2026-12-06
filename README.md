@@ -16,6 +16,8 @@ The dashbard folder contains the finished dashboard code along with the links to
 
 [social service dashboard](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/dashboard/social%20service%20dashboard) - Social Services dashboard
 
+Dahsboard Links: 
+
 https://necessaryapps.shinyapps.io/poverty-and-recidivism/
 
 https://necessaryapps.shinyapps.io/social-services-spending/

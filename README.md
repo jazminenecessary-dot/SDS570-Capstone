@@ -2,19 +2,19 @@ This project focuses on the relationship between poverty and recidivism. It look
 
 In the code folder, you will find the clean code usedd to build the dashboards:
 
-[Social_Services_Code.R](Social_Services_Code.R) - Cleaned code to get the 46 and 100 sample cities
+[Social_Services_Code.R](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/Code/Social_Services_Code.R) - Cleaned code to get the 46 and 100 sample cities
 
-[correlation_and_regression_analysis.R](correlation_and_regression_analysis.R) - Code of correlation and regrassion analysis I used
+[correlation_and_regression_analysis.R](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/Code/correlation_and_regression_analysis.R) - Code of correlation and regrassion analysis I used
 
-[descriptive_statistics_analysis.R](descriptive_statistics_analysis.R) - Code of descriptive statistics I used 
+[descriptive_statistics_analysis.R](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/Code/descriptive_statistics_analysis.R) - Code of descriptive statistics I used 
 
 The dashbard folder contains the finished dashboard code along with the links to view them on the web. The links are also available below. 
 
-[links](links) - Links to my dashboards
+[links](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/dashboard/links) - Links to my dashboards
 
-[recidivism dashboard](dashboard/recidivism_dashboard) - Recidivism dashboard
+[recidivism dashboard](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/dashboard/recidivism%20dashboard) - Recidivism dashboard
 
-[social service dashboard](dashboard/social_service_dashboard) - Social Services dashboard
+[social service dashboard](https://github.com/jazminenecessary-dot/SDS570-Capstone/blob/main/dashboard/social%20service%20dashboard) - Social Services dashboard
 
 https://necessaryapps.shinyapps.io/poverty-and-recidivism/
 
